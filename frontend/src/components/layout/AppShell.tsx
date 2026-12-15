@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { Building2, CalendarDays, Clock3, LayoutDashboard, LogOut, Menu, Moon, Sun, Users, WalletCards } from "lucide-react";
+import { Award, BookOpen, BriefcaseBusiness, Building2, CalendarDays, ChartNoAxesCombined, Clock3, LayoutDashboard, LogOut, Menu, Moon, Sun, Users, WalletCards } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../features/auth/AuthContext";
@@ -16,6 +16,18 @@ export function AppShell() {
   const attendanceActive = location.pathname.startsWith("/attendance");
   const leaveActive = location.pathname.startsWith("/leave");
   const payrollActive = location.pathname.startsWith("/payroll");
+  const recruitmentActive = location.pathname.startsWith("/recruitment");
+  const performanceActive = location.pathname.startsWith("/performance");
+  const trainingActive = location.pathname.startsWith("/training");
+  const reportsActive = location.pathname.startsWith("/reports");
+  const hasReportsAccess = session?.user.roles.some((role) => ["HR Administrator", "HR Officer", "Department Manager", "Finance Officer", "Finance Manager", "Payroll Officer", "Authorized Approver", "Executive"].includes(role)) ?? false;
+  const hasPerformanceAccess = session?.user.roles.some((role) =>
+    ["HR Administrator", "HR Officer", "Department Manager", "Employee", "Authorized Approver"].includes(role),
+  ) ?? false;
+  const hasTrainingAccess = session?.user.roles.some((role) =>
+    ["HR Administrator", "HR Officer", "Department Manager", "Employee"].includes(role),
+  ) ?? false;
+  const employeeOnly = session?.user.roles.some((role) => role.toLowerCase() === "employee") && !session?.user.roles.some((role) => ["hr administrator", "hr officer", "finance officer", "super administrator"].includes(role.toLowerCase()));
 
   async function handleLogout() {
     setLogoutError(null);
@@ -39,6 +51,15 @@ export function AppShell() {
 
         <div className="workspace-label">WORKSPACE</div>
         <nav aria-label="Main navigation">
+          {employeeOnly ? <>
+            <NavLink to="/ess" className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`} onClick={() => setMenuOpen(false)}><LayoutDashboard size={18} /><span>My Dashboard</span></NavLink>
+            <NavLink to="/attendance" className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`} onClick={() => setMenuOpen(false)}><Clock3 size={18} /><span>My Attendance</span></NavLink>
+            <NavLink to="/leave" className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`} onClick={() => setMenuOpen(false)}><CalendarDays size={18} /><span>My Leave</span></NavLink>
+            <NavLink to="/ess#payroll" className="nav-link" onClick={() => setMenuOpen(false)}><WalletCards size={18} /><span>My Payroll</span></NavLink>
+            {hasPerformanceAccess && <NavLink to="/performance" className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`} onClick={() => setMenuOpen(false)}><Award size={18} /><span>My Performance</span></NavLink>}
+            {hasTrainingAccess && <NavLink to="/training" className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`} onClick={() => setMenuOpen(false)}><BookOpen size={18} /><span>My Training</span></NavLink>}
+          </> : <>
+          {(session?.user.roles.some((role) => ["HR Administrator", "HR Officer"].includes(role))) && <NavLink to="/ess" className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`} onClick={() => setMenuOpen(false)}><LayoutDashboard size={18} /><span>Employee Self-Service</span></NavLink>}
           <NavLink
             to="/"
             end
@@ -92,6 +113,25 @@ export function AppShell() {
             <WalletCards size={18} />
             <span>Payroll</span>
           </NavLink>
+          <NavLink
+            to="/recruitment"
+            className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`}
+            onClick={() => setMenuOpen(false)}
+          >
+            <BriefcaseBusiness size={18} />
+            <span>Recruitment</span>
+          </NavLink>
+          {hasPerformanceAccess && <NavLink
+            to="/performance"
+            className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`}
+            onClick={() => setMenuOpen(false)}
+          >
+            <Award size={18} />
+            <span>Performance</span>
+          </NavLink>}
+          {hasTrainingAccess && <NavLink to="/training" className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`} onClick={() => setMenuOpen(false)}><BookOpen size={18} /><span>Training</span></NavLink>}
+          {hasReportsAccess && <NavLink to="/reports" className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`} onClick={() => setMenuOpen(false)}><ChartNoAxesCombined size={18} /><span>Reports &amp; Analytics</span></NavLink>}
+          </>}
         </nav>
 
         <div className="sidebar-bottom">
@@ -131,7 +171,7 @@ export function AppShell() {
           <div className="breadcrumbs">
             <span>{session?.organization.name ?? "Workspace"}</span>
             <span className="breadcrumb-divider">/</span>
-            <strong>{employeesActive ? "Employees" : organizationActive ? "Organization" : attendanceActive ? "Attendance" : leaveActive ? "Leave" : payrollActive ? "Payroll" : "Overview"}</strong>
+            <strong>{employeesActive ? "Employees" : organizationActive ? "Organization" : attendanceActive ? "Attendance" : leaveActive ? "Leave" : payrollActive ? "Payroll" : recruitmentActive ? "Recruitment" : performanceActive ? "Performance" : trainingActive ? "Training" : reportsActive ? "Reports & Analytics" : "Overview"}</strong>
           </div>
           <div className="topbar-right">
             <span className="header-user">{session?.user.email}</span>

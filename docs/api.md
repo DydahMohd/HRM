@@ -2,6 +2,8 @@
 
 Base path: `/api/v1/`. JSON is used for request and response bodies. Authenticated requests send `Authorization: Bearer <access-token>`. Every protected request is scoped to the organization claim in the signed token and must still have an active membership in that organization.
 
+Central enterprise analytics endpoints, filters, export permissions and metric definitions are documented in [Reports & Analytics](reports-analytics.md).
+
 ## Authentication
 
 | Method | Path | Access | Purpose |
@@ -154,6 +156,95 @@ Payroll runs are tenant-scoped and use `Decimal` amounts. Employee salary and ba
 
 Tanzania statutory sources must be verified by the organization before activation. This implementation does not claim TRA, NSSF, PSSSF, SDL, WCF, or Zanzibar rates as verified. Product rules for a jurisdiction must include an authoritative legal source and verification date; missing or unverified rules block the affected PAYE/statutory calculation rather than falling back to invented values.
 
+## Recruitment and onboarding
+
+Internal recruitment records are organization-scoped. Most candidate, application, interview, offer, onboarding, document, and probation operations require `recruitment.manage`; requisition submission also permits `recruitment.requisition.create`, and approval actions require `recruitment.approve` or `recruitment.approve.all`. Salary ranges and offer compensation require `recruitment.salary.read` or `recruitment.salary.manage`. Department managers' views and approval actions are restricted to their authorized department. Public endpoints expose only published vacancy data or use an unguessable offer-response token.
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/careers/{organization_slug}/` | Public, throttled | List/filter currently published vacancies for an organization; only vacancies past their deadline are excluded. |
+| `POST` | `/careers/{organization_slug}/vacancies/{vacancy_uuid}/apply/` | Public, throttled (5/hour) | Submit candidate details and CV/cover letter. Includes a honeypot and file validation. Duplicate applications return a generic `202` response without creating another application. |
+| `GET` | `/recruitment/dashboard/` | `recruitment.read` or `.manage` | Database-derived pipeline, vacancy, interview, offer, onboarding, and probation metrics, scoped to the caller's department unless they have organization-wide manage permission. |
+| `GET` | `/recruitment/reports/` | `recruitment.manage` | CSV application/pipeline report; supports `department`, `vacancy`, and `status` filters. |
+| `GET`, `POST`, `PATCH` | `/recruitment/requisitions/`, `/recruitment/requisitions/{uuid}/` | `recruitment.manage` or requisition-create permission for creation/submission | Create/update requisitions. `POST .../{uuid}/submit/`, `/approve/`, and `/reject/` run the configured sequential workflow and retain approval history. |
+| `GET`, `POST`, `PATCH` | `/recruitment/vacancies/`, `/recruitment/vacancies/{uuid}/` | `recruitment.manage` | Manage vacancies. `POST .../{uuid}/publish/`, `/close/`, and `/archive/` control public availability and lifecycle. |
+| `GET`, `POST`, `PATCH` | `/recruitment/candidates/`, `/recruitment/applications/`, `/recruitment/screenings/` | `recruitment.manage` | Manage candidate profiles, applications, status transitions, screening notes, and decisions. Candidate document downloads use the authenticated application document action; candidate anonymization is available only after active applications are resolved and the candidate is not linked to an employee. |
+| `GET`, `POST`, `PATCH` | `/recruitment/interviews/`, `/recruitment/interview-assessments/`, `/recruitment/criteria/` | `recruitment.manage` | Schedule interview stages and panel members, record individual assessments, and configure evaluation criteria. |
+| `GET`, `POST`, `PATCH` | `/recruitment/offers/`, `/recruitment/offers/{uuid}/` | Read: `recruitment.manage`; compensation writes: `recruitment.salary.manage` | Create and manage offers. Actions `/submit/`, `/approve/`, `/reject/`, `/issue/`, and `/convert/` implement approval, issuance, and conversion. Conversion requires candidate acceptance and completion of required onboarding tasks, and is transactional. |
+| `GET`, `POST` | `/recruitment/public-offers/{token}/` | Public capability token, throttled (10/hour) | Candidate offer view and response. The token grants access only to its associated offer. |
+| `GET`, `POST`, `PATCH` | `/recruitment/onboarding/templates/`, `/recruitment/onboarding/template-tasks/`, `/recruitment/onboarding/`, `/recruitment/onboarding/tasks/` | `recruitment.manage` | Configure reusable onboarding task templates, assign tasks, and record task completion. Required document tasks require a matching document before completion. |
+| `GET`, `POST` | `/recruitment/onboarding/documents/` | `recruitment.manage` | Upload/download onboarding documents through private authenticated storage; responses do not expose public file URLs. |
+| `GET`, `POST`, `PATCH` | `/recruitment/probation/` | `recruitment.manage` | Create and update probation reviews and decisions. |
+| `GET`, `POST` | `/recruitment/workflow-steps/`, `/recruitment/notifications/` | Workflow: `recruitment.manage`; notifications: `recruitment.read` and caller-only | Configure requisition/offer approval sequences and read/mark the caller's in-app notifications. |
+
+Public applications and candidate notification delivery are API/in-app only; email delivery, external calendar synchronization, and automated candidate ranking are not implemented. Use private file storage and a shared cache backend in production.
+
+## Performance management
+
+Performance records are organization-scoped and use the authenticated membership's employee scope. `performance.read` gives access to self and authorized reporting records; `performance.read.all` or `performance.manage` permits organization-wide reads. Writes and review actions are separately guarded. Department managers are limited to their reporting scope. The seeded `Super Administrator` role is not automatically granted confidential performance permissions; explicitly assign permissions according to organizational policy. Anonymous feedback identities additionally require `performance.feedback.identity`.
+
+| Method | Path | Permission / scope | Purpose |
+|---|---|---|---|
+| `GET`, `POST`, `PATCH` | `/performance/cycles/`, `/performance/cycles/{uuid}/` | `performance.read`; `performance.manage` for writes | Configure review cycles, dates, rating weights, deadlines, and eligible groups. Actions `/schedule/`, `/activate/`, `/close/`, `/complete/`, and `/archive/` control lifecycle. Activation provisions an idempotent assessment per eligible employee and locks approval stages. |
+| `GET`, `POST`, `PATCH` | `/performance/approval-stages/`, `/performance/approval-stages/{uuid}/` | `performance.manage` | Configure ordered per-cycle self, manager, department head, HR, and final stages before activation. HR/final stages require one named reviewer or reviewer role. |
+| `POST` | `/performance/assessments/{uuid}/stage-decision/` | Current stage reviewer | Approve, reject, or return the current stage with a required comment and optional rating. Stage skipping and duplicate decisions are rejected; return records a revision and resumes the returning stage after employee resubmission. |
+| `GET` | `/performance/approval-history/` | Assessment employee scope | Read actor, stage, decision, comment, rating, and timestamp history. |
+| `GET`, `POST`, `PATCH` | `/performance/objectives/`, `/performance/kpis/` | Self/direct-report scope; manage for organization objectives | Create and cascade organization, department, and employee objectives; update progress and KPI actuals. KPI scoring supports configured higher/lower-is-better, target-range, percentage-completion, or manual methods. |
+| `GET`, `POST`, `PATCH` | `/performance/assessments/` | Employee self, direct manager, or authorized reviewer | Create and update assessment records. `/create-self/` idempotently creates a self-assessment for an active cycle; `/submit-self/`, `/manager-review/`, and `/request-revision/` enforce the review lifecycle and retain revision snapshots. |
+| `GET` | `/performance/assessment-revisions/` | Assessment employee, manager, or authorized reviewer | Read retained assessment revision history in the caller's permitted scope. |
+| `GET`, `POST`, `PATCH` | `/performance/rating-scales/`, `/performance/competencies/`, `/performance/competency-mappings/` | `performance.manage` for configuration | Configure rating scales, competencies, and mappings to positions, departments, or job grades. |
+| `GET`, `POST`, `PATCH` | `/performance/competency-assessments/` | Employee self, direct manager, or authorized reviewer | Record competency ratings against the employee's assessment; mapping and cycle state are validated. |
+| `GET`, `POST` | `/performance/feedback/` | Authenticated eligible peer, direct report, or reviewer | Submit scoped feedback and retrieve visible feedback. `/360-summary/` enforces the cycle's minimum anonymous response threshold; reviewer identity and anonymous response metadata remain protected. |
+| `GET`, `POST` | `/performance/evidence/`, `/performance/evidence/{uuid}/download/` | Employee self, direct manager, or `performance.manage` | Upload signature-validated PDF/JPEG/PNG/WebP evidence with organization size policy to private storage; download is authenticated, scoped, audited, and blocked when required scanning is incomplete. No public URL is returned. |
+| `GET`, `POST`, `PATCH` | `/performance/evidence-policy/` | `performance.manage` | Configure maximum file size, allowed formats, required scanning, and evidence retention days/action. |
+| `GET`, `POST`, `PATCH` | `/performance/pips/`, `/performance/pip-history/` | Employee self, direct manager, HR, or authorized PIP approver | Create and manage performance improvement plans. `/submit/`, `/approve/`, and `/update-status/` actions support documented status decisions and extensions; history retains actors and decision details. |
+| `GET`, `POST`, `PATCH` | `/performance/development-recommendations/` | Employee self, direct manager, or HR | Record skill and competency gaps, training subjects, priority, and suggested date. `/training-feed/` returns approved recommendations as integration data and explicitly reports `enrollment_created: false`; no course or enrollment is created. |
+| `GET`, `POST`, `PATCH` | `/performance/reminder-policy/` | `performance.manage` | Configure self, manager, HR, and PIP reminder offsets plus overdue escalation policy. |
+| `GET`, `PATCH` | `/performance/notifications/`, `/performance/notifications/{uuid}/read/` | Caller only | View and mark the caller's in-app performance notifications read. |
+| `GET` | `/performance/dashboard/?cycle=&department=&branch=&position=&employee=&manager=&status=` | `performance.read` and employee scope | Return scoped performance and KPI trends, department comparisons, objective/review completion, competency gaps, PIP outcome counts, exact rating distribution, and workflow totals. Confidential feedback/comments are excluded; formulas and empty-data behavior are documented in [performance management](performance-management.md#analytics-and-calculation-methods). |
+| `GET` | `/performance/reports/?cycle=&department=&branch=&position=&employee=&manager=&status=` | `performance.read` and employee scope | Download a scoped CSV report. Anonymous feedback identities are excluded from standard exports. |
+
+Ratings and KPI calculations use decimal arithmetic. The default overall rating is a configured weighted self/manager score; cycles must use weights totalling 100%. Schedule `python backend/manage.py process_performance_jobs` daily for in-app reminders, escalations, incomplete-cycle notices, and evidence retention. Email delivery and training enrollment remain future integrations. See [performance workflow and configuration](performance-management.md).
+
+## Training & Development
+
+| Method | Path | Permission / scope | Purpose |
+|---|---|---|---|
+| `GET`, `POST`, `PATCH` | `/training/courses/`, `/training/courses/{uuid}/` | `training.read`; `training.manage` for writes | Create/manage courses; non-administrators see published courses only. Courses move draft → published → archived. Only published courses accept enrollments. `POST /{uuid}/archive/` archives a course. |
+| `GET`, `POST` | `/training/enrollments/` | Employee or direct manager; `training.manage` for authorized employees | Request enrollment in a published course, usually with course, optional due date, notes, and optional approved `recommended_source`. Uniqueness and capacity are checked server-side. |
+| `POST` | `/training/enrollments/create-self/` | `training.read` plus linked employee profile | Request a course for the signed-in employee without trusting a client-supplied employee ID. |
+| `POST` | `/training/enrollments/{uuid}/approve/`, `/reject/` | `training.manage` | Decide a requested enrollment with a required comment. Actor, timestamp, decision, and comment are preserved in approval history. |
+| `POST` | `/training/enrollments/{uuid}/progress-update/` | Enrolled employee or `training.manage` | Update integer progress from 0 to 100. At 100%, enrollment is completed and timestamped. |
+| `POST` | `/training/enrollments/{uuid}/cancel/` | Enrolled employee or `training.manage` | Cancel a requested or approved enrollment. |
+| `POST` | `/training/enrollments/{uuid}/mark-failed/` | `training.manage` | Mark an active enrollment failed with a required reason. |
+| `GET` | `/training/enrollments/integration-feed/` | Training read and employee scope | Return enrollment data linked to approved Phase 9 recommendations; explicitly reports `lms_enrollment_created: false`. |
+| `GET` | `/training/approval-history/` | Training read and employee scope | Read immutable enrollment approval decisions and comments. |
+| `GET`, `POST` | `/training/certificates/` | Employee/direct-report scope; `training.manage` for issue | Retrieve scoped certificates or issue one for a completed 100% enrollment. Certificate number is organization-unique and enrollment-unique. |
+| `GET`, `POST`, `PATCH` | `/training/reminder-policy/` | Read permission; `training.manage` for changes | Configure upcoming reminder offsets, overdue escalation delay, and enablement. |
+| `GET`, `POST` | `/training/notifications/`, `/training/notifications/{uuid}/read/` | Caller only | Read or mark the caller's idempotent in-app training notifications. |
+| `GET` | `/training/dashboard/?department=&employee=&manager=` | `training.read` and employee scope | Return scoped counts, course/department groupings, completion trends, overdue enrollments, and recommendation conversion counts. Empty completion denominator returns `null`. |
+
+Approved performance development recommendations can be linked to the same employee with `recommended_source`; no duplicate recommendation or automatic enrollment is created. See [training and development](training-development.md) for lifecycle rules, formulas, and scheduler configuration.
+
+## Employee Self-Service (ESS)
+
+ESS endpoints require `ess.access` or `ess.manage`, active membership, and a linked employee profile for personal data. The backend scopes personal records to the authenticated employee. Suspended/terminated/inactive employee profiles cannot access ESS. HR actions require `ess.manage` (or existing employee management permission); payroll self-service is separately restricted to the caller's own approved or locked payroll runs.
+
+| Method | Path | Permission / scope | Purpose |
+|---|---|---|---|
+| `GET` | `/ess/dashboard/`, `/ess/profile/` | `ess.access`, linked employee | Read actual self-scoped profile and module summaries. |
+| `GET` | `/ess/attendance/` | `ess.access`, linked employee | Read own attendance, shifts, and holidays; use existing attendance clock and correction APIs for actions. |
+| `GET`, `POST`, `PATCH` | `/ess/profile-change-requests/`, `/{uuid}/submit/`, `/{uuid}/review/` | Owner for draft/submit; HR for review | Request updates to supported personal fields; HR approval applies supported changes and retains previous values and event history. |
+| `GET`, `POST` | `/ess/document-requests/`, `/{uuid}/review/` | Owner; HR review | Request HR letters; issuance links a previously stored private employee document. No legal letter is generated automatically. |
+| `GET`, `POST` | `/ess/general-requests/`, `/{uuid}/review/` | Owner; HR review | Submit and track general HR inquiries. |
+| `GET` | `/ess/requests/` | `ess.access`, linked employee | Aggregate own profile, document, general, attendance correction, and leave requests with ESS decision history. |
+| `GET` | `/ess/payroll/` | `ess.access`, linked employee | Read own approved/locked payroll periods and breakdown; excludes bank data. |
+| `GET` | `/ess/performance/`, `/ess/training/` | `ess.access`, linked employee | Read own module records; writes remain in their existing feature APIs. |
+| `GET`, `POST`, `PATCH` | `/ess/announcements/`, `/{uuid}/publish/`, `/{uuid}/acknowledge/` | Employee audience scope; HR for manage/publish | Publish and read department/branch/status-targeted notices with optional acknowledgements. |
+| `GET`, `PATCH` | `/ess/notifications/` | `ess.access`, recipient only | Aggregate own existing in-app module notices and mark them read. |
+
+`permissions.0011_ess_permissions` seeds ESS access for employees and department managers and ESS management for HR Administrator and HR Officer roles. No Phase 11 scheduler was needed. See [employee self-service](employee-self-service.md) for lifecycle, supported fields, and limitations.
+
 ## Departments and audit
 
 - `GET /departments/`, `GET /positions/` require `department.read`; create/update methods require `department.manage`.
@@ -162,6 +253,8 @@ Tanzania statutory sources must be verified by the organization before activatio
 ## Seeded roles
 
 The permission migration creates `Super Administrator`, `HR Administrator`, `HR Officer`, `Finance Officer`, `Department Manager`, and `Employee`. Super/HR administrators can view and update compensation; HR officers can manage employee records and sensitive personal details but not compensation or deactivation; finance users receive basic employee directory fields only; managers are scoped to direct reports; employee users are scoped to their own profile. All roles with dashboard access can see organization-level aggregates, while recent hire names are limited to HR and direct-report permissions.
+
+Performance access is permission-specific: `HR Administrator` and `HR Officer` receive the seeded management/review permissions, `Department Manager` and `Employee` receive scoped read access, and `Authorized Approver` receives organization-wide review and PIP approval access. The `Super Administrator` role is not automatically granted any performance permission. Anonymous feedback identity access is limited to the HR Administrator grant by default.
 
 ## Error behavior
 

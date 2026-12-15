@@ -38,6 +38,7 @@ if not SECRET_KEY:
 PRIVATE_UPLOAD_ROOT = Path(os.getenv("PRIVATE_UPLOAD_ROOT", "private_uploads")).expanduser()
 if not PRIVATE_UPLOAD_ROOT.is_absolute():
     PRIVATE_UPLOAD_ROOT = BASE_DIR / PRIVATE_UPLOAD_ROOT
+PERFORMANCE_MALWARE_SCANNER = os.getenv("PERFORMANCE_MALWARE_SCANNER", "").strip()
 EMPLOYEE_DATA_ENCRYPTION_KEY = os.getenv("EMPLOYEE_DATA_ENCRYPTION_KEY", "")
 if not EMPLOYEE_DATA_ENCRYPTION_KEY:
     if TESTING:
@@ -72,6 +73,11 @@ INSTALLED_APPS = [
     "apps.attendance.apps.AttendanceConfig",
     "apps.leaves.apps.LeavesConfig",
     "apps.payroll.apps.PayrollConfig",
+    "apps.recruitment.apps.RecruitmentConfig",
+    "apps.performance.apps.PerformanceConfig",
+    "apps.training.apps.TrainingConfig",
+    "apps.ess.apps.EssConfig",
+      "apps.reports.apps.ReportsConfig",
     "apps.audit.apps.AuditConfig",
 ]
 
@@ -165,6 +171,9 @@ REST_FRAMEWORK = {
         "user": "1200/day",
         "authentication": "10/hour",
         "password_reset": "5/hour",
+        "careers_list": "60/hour",
+        "public_application": "5/hour",
+        "public_offer": "10/hour",
     },
 }
 

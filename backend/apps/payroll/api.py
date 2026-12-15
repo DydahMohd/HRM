@@ -432,7 +432,7 @@ class PayrollRunViewSet(ReadOnlyModelViewSet):
         if has_organization_permission(self.request.membership, "payroll.read.all"):
             pass
         else:
-            queryset = queryset.filter(employee__user_id=self.request.user.pk)
+            queryset = queryset.filter(employee__user_id=self.request.user.pk, status__in=[PayrollRun.Status.APPROVED, PayrollRun.Status.LOCKED])
         period = self.request.query_params.get("period")
         if period:
             try:
@@ -458,6 +458,8 @@ class PayslipView(APIView):
         if run is None:
             raise NotFound("Payslip not found.")
         if not has_organization_permission(request.membership, "payroll.read.all") and run.employee.user_id != request.user.pk:
+            raise NotFound("Payslip not found.")
+        if run.status not in {PayrollRun.Status.APPROVED, PayrollRun.Status.LOCKED}:
             raise NotFound("Payslip not found.")
         payslip, _created = Payslip.objects.get_or_create(
             organization=request.organization,

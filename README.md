@@ -54,7 +54,8 @@ Backend settings are read from environment variables (or the ignored root `.env`
 |---|---|
 | `DJANGO_SECRET_KEY` | Required signing secret; generate a unique value and never commit it. |
 | `EMPLOYEE_DATA_ENCRYPTION_KEY` | Required Fernet key for national identification numbers. Generate with the command above; back up securely and plan rotation before replacing it. |
-| `PRIVATE_UPLOAD_ROOT` | Private employee upload directory (default: `backend/private_uploads`). Keep it outside public/static web roots and include it in protected backups. |
+| `PRIVATE_UPLOAD_ROOT` | Private upload directory (default: `backend/private_uploads`). Keep it outside public/static web roots and include it in protected backups. |
+| `PERFORMANCE_MALWARE_SCANNER` | Optional Python import path to a callable that scans uploaded performance evidence and returns `True` for verified or `False` for rejected. Required scanning policies block downloads until verification succeeds. |
 | `DJANGO_DEBUG` | Local-only debug mode; keep `false` in production. |
 | `DATABASE_URL` | PostgreSQL DSN, e.g. `postgresql://user:password@localhost:5432/smarthr`. |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames. |
@@ -81,7 +82,7 @@ npm test
 npm run build
 ```
 
-The backend test runner uses in-memory SQLite when invoked with the listed app labels; normal application settings require PostgreSQL and reject non-PostgreSQL database URLs. Run migrations and integration checks against the target PostgreSQL version before deployment.
+The backend test runner uses in-memory SQLite when `SMARTHR_TESTING=1`; normal application settings require PostgreSQL and reject non-PostgreSQL database URLs. Run migrations and integration checks against the target PostgreSQL version before deployment.
 
 ## Implemented foundation
 
@@ -92,16 +93,21 @@ The backend test runner uses in-memory SQLite when invoked with the listed app l
 - Contract-expiry notifications are created by `python backend\manage.py notify_expiring_contracts`; schedule this command daily in the deployment scheduler. Configure private file backups, access controls, retention, and malware scanning before production use.
 - Organization administration includes organization profile settings, departments and reporting hierarchy, positions, salary-protected job grades, branches, work locations, employee allocation history, and an interactive searchable organization chart. HR Officers can manage workforce structure; organization-profile and grade salary data retain their administrator/compensation permission gates.
 - Attendance includes server-timestamped self-service clock-in/out and breaks, timezone-aware day/night shift calculations, organization policies and effective-dated employee shift assignments, branch-aware recurring holidays, scoped dashboards/reports/CSV export, correction review with revision snapshots, and role-scoped attendance history. Missing attendance is derived for display and is never represented as a persisted record.
+- Leave management includes configurable leave policies and approval workflows, applications, private supporting documents, an append-only balance ledger with idempotent accrual, leave calendars, notifications, reports, and approved-leave attendance integration. Statutory entitlements are not pre-populated; organizations must verify local legal requirements.
+- Recruitment and onboarding include requisition approvals, vacancy publishing and a public careers API, candidate/application tracking, screening, interview scorecards, confidential offers, onboarding templates/tasks/private documents, transactional candidate-to-employee conversion, probation reviews, scoped dashboards/reports, and in-app notifications. Public duplicate applications receive a generic response; public endpoints are throttled. Configure a shared production cache for distributed throttling.
+- Payroll includes effective-dated salary and statutory configuration, payroll processing and approvals, private PDF payslips, payment schedules, and reporting. Tanzania statutory rates are not claimed as verified; unverified rules block affected statutory calculations. See the API reference and payroll rule source/verification fields before production use.
+- Performance management includes review cycles, cascading objectives, configurable KPIs and rating scales, employee/manager assessments with revision history, mapped competencies, threshold-protected 360 feedback, private evidence uploads, improvement plans, development recommendations, notifications, scoped dashboards, and CSV reports. Access is tenant- and employee-scope limited; anonymous feedback identities require a separate permission. See [performance management](docs/performance-management.md) for workflows and known limitations.
+- Enterprise Reports & Analytics centralizes authorized workforce, attendance, leave, approved payroll, recruitment, performance, training, organization, and ESS aggregates, with validated filters, safe CSV/XLSX exports, custom report configurations, and in-app scheduled results. The super administrator role receives no report permissions by default. See [reports and analytics](docs/reports-analytics.md) for definitions, privacy scopes, endpoints, and scheduler setup.
+- Phase 9 performance approvals run ordered, cycle-specific reviewer stages; the daily `python backend/manage.py process_performance_jobs` scheduler creates idempotent in-app reminders/escalations and applies evidence retention. Configure the scheduler and optional `PERFORMANCE_MALWARE_SCANNER` for production. Approved development recommendations feed a future training integration without creating enrollments. See [performance management](docs/performance-management.md) for analytics formulas, evidence policy, and production setup.
+- Phase 10 Training & Development provides a scoped course catalogue, audited enrollment approvals, progress/completion tracking, certificates, scoped dashboard metrics, and an employee/admin frontend. Approved Phase 9 recommendations can be referenced without duplication. Schedule `python backend/manage.py process_training_jobs` daily for idempotent due-date reminders and overdue notices. See [training and development](docs/training-development.md) for permissions, formulas, and production configuration.
+- Phase 11 Employee Self-Service (ESS) adds an employee-only workspace over existing HR records, profile change approvals, HR document/general requests, scoped announcements and acknowledgements, and unified in-app notifications. Payroll ESS data and payslips are limited to approved/locked runs. ESS does not duplicate module workflows; clocking, leave, performance, and training transactions use their existing endpoints. See [employee self-service](docs/employee-self-service.md) for permissions and known scope limits.
 - Protected frontend routes, in-memory access-token handling with automatic refresh, sign-in/sign-out and password-reset screens, and the existing dashboard connected to live metrics.
 
-No sample workforce metrics are seeded. Dashboard workforce history is empty until employment contracts exist; employee-on-leave counts use persisted employee status until a dedicated leave module is delivered.
-
-Attendance leave counts likewise use employee status until a leave-management module is implemented. Attendance dashboard and report values come only from persisted records; non-attendance statuses shown for a date are explicitly derived. See the [attendance API reference](docs/api.md#attendance) for endpoint permissions and calculation behavior.
+No sample workforce metrics are seeded. Dashboard workforce history is empty until employment contracts exist. Attendance dashboard and report values come only from persisted records; missing attendance and approved leave statuses are derived and do not create synthetic attendance rows. See the [API reference](docs/api.md) for permissions, privacy scopes, and calculation behavior.
 
 ## API reference and design
 
 - [API endpoints and permissions](docs/api.md)
 - [Architecture and security decisions](docs/architecture.md)
 - [Database design](docs/database-design.md)
-
-Payroll is explicitly out of scope.
+- [Performance management](docs/performance-management.md)

@@ -179,6 +179,11 @@ class PayrollCalculationTests(TestCase):
         self.hr.post(f"/api/v1/payroll/periods/{period['id']}/process/", {}, format="json")
         runs = self.hr.get(f"/api/v1/payroll/runs/?period={period['id']}").data["results"]
         run_id = runs[0]["id"]
+        from apps.payroll.models import PayrollRun
+        run = PayrollRun.objects.get(pk=run_id)
+        self.assertEqual(self.employee_client.get(f"/api/v1/payroll/runs/{run_id}/payslip/").status_code, 404)
+        run.status = PayrollRun.Status.APPROVED
+        run.save(update_fields=["status", "updated_at"])
         own = self.employee_client.get(f"/api/v1/payroll/runs/{run_id}/payslip/")
         self.assertEqual(own.status_code, 200)
         self.assertEqual(own["Content-Type"], "application/pdf")
