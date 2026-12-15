@@ -46,13 +46,10 @@ class ReportCategoryView(ReportBase):
 
 class ReportExportView(ReportBase):
     def get(self, request, category):
-        print("report-export-start", category, request.membership.pk)
         require_category(request, category)
-        print("report-export-category-ok")
         if not has_organization_permission(request.membership, "reports.export"):
             raise PermissionDenied("You do not have permission to export reports.")
         report = build_export_report(request, category, _filters(request))
-        print("report-export-built", len(report.get("results", [])))
         rows = report.get("results", [])
         fmt = request.query_params.get("format", "csv").lower()
         if fmt not in {"csv", "xlsx"}:
