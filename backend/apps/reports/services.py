@@ -60,7 +60,7 @@ def has_report_permission(membership, category):
 
 def require_category(request, category):
     if category not in REPORT_CATEGORIES:
-        raise NotFound("Report category not found.")
+        raise NotFound(f"Report category '{category}' not found.")
     if not has_report_permission(request.membership, category):
         raise PermissionDenied("You do not have access to this report category.")
 
